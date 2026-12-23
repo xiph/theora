@@ -854,16 +854,23 @@ int oc_huff_codes_pack(oggpack_buffer *_opb,
     oc_huff_entry entries[TH_NDCT_TOKENS];
     int           bpos;
     int           maxlen;
-    int           mask;
+    ogg_uint32_t  mask;
     int           j;
     /*First, find the maximum code length so we can align all the bit
        patterns.*/
-    maxlen=_codes[i][0].nbits;
-    for(j=1;j<TH_NDCT_TOKENS;j++)maxlen=OC_MAXI(_codes[i][j].nbits,maxlen);
-    /*It's improbable that a code with more than 32 bits could pass the
-       validation below, but abort early in any case.*/
-    if(maxlen>32)return TH_EINVAL;
-    mask=(1<<(maxlen>>1)<<(maxlen+1>>1))-1;
+    maxlen=0;
+    for(j=0;j<TH_NDCT_TOKENS;j++){
+      /*Reject lengths outside the documented 0..32 range (and the
+         unsupported 0-bit code) before using them as shift counts.
+         It's improbable that a code with more than 32 bits could pass
+         the validation below, but abort early in any case.*/
+      if(_codes[i][j].nbits<1||_codes[i][j].nbits>32)return TH_EINVAL;
+      maxlen=OC_MAXI(_codes[i][j].nbits,maxlen);
+    }
+    /*Use unsigned arithmetic: (1<<32)-1 overflows a signed int when
+       maxlen is 32, even though such a table is then rejected below
+       for not forming a full code with only 32 tokens.*/
+    mask=maxlen==32?~(ogg_uint32_t)0:(((ogg_uint32_t)1<<maxlen)-1);
     /*Copy over the codes into our temporary workspace.
       The bit patterns are aligned, and the original entry each code is from
        is stored as well.*/
